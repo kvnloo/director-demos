@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Token Mill - papercraft idle clicker</title><meta name="theme-color" content="#f3e6cf">
+<style>
+:root{--paper:#f6ead2;--ink:#3a2c24;--mint:#7fd1ae;--coral:#ff7a6b;--gold:#f2b94b}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}
+html,body{margin:0;height:100%;background:var(--paper);color:var(--ink);font-family:"Trebuchet MS",ui-rounded,system-ui,sans-serif;overflow:hidden;touch-action:manipulation}
+#app{position:fixed;inset:0;display:grid;grid-template-columns:1fr 330px;grid-template-rows:auto 1fr}
+canvas#c{grid-column:1;grid-row:1/3;width:100%;height:100%;display:block}
+#top{position:absolute;left:0;right:330px;top:0;padding:calc(env(safe-area-inset-top) + 10px) 14px;display:flex;justify-content:space-between;align-items:flex-start;pointer-events:none}
+#tok{font-size:clamp(26px,6vw,46px);font-weight:900;letter-spacing:-.02em;text-shadow:0 3px 0 #fff8}
+#tok small{display:block;font-size:13px;font-weight:700;opacity:.65;letter-spacing:.06em}
+#mood{background:#fff9;border:2px solid var(--ink);border-radius:14px;padding:6px 10px;font-size:13px;font-weight:700;max-width:46%;box-shadow:0 3px 0 var(--ink)}
+#shop{grid-column:2;grid-row:1/3;overflow:auto;padding:12px;background:#ecdcbd;border-left:3px solid var(--ink);display:flex;flex-direction:column;gap:9px}
+#shop h2{margin:2px 4px;font-size:15px;letter-spacing:.1em;text-transform:uppercase}
+.item{display:flex;align-items:center;gap:10px;padding:9px 10px;background:var(--paper);border:2px solid var(--ink);border-radius:12px;box-shadow:0 4px 0 var(--ink);cursor:pointer;transition:transform .08s,box-shadow .08s,opacity .2s;touch-action:manipulation}
+.item:active{transform:translateY(3px);box-shadow:0 1px 0 var(--ink)}
+.item.off{opacity:.45}
+.item .ic{width:40px;height:40px;border-radius:10px;border:2px solid var(--ink);display:grid;place-items:center;font-size:22px;flex:none}
+.item .t{flex:1;min-width:0}.item .t b{display:block;font-size:14px}.item .t span{font-size:11.5px;opacity:.7}
+.item .p{font-weight:900;font-size:13px;white-space:nowrap}
+#sound{position:absolute;right:340px;bottom:10px;background:#fff9;border:2px solid var(--ink);border-radius:10px;font:inherit;font-size:12px;padding:3px 9px;box-shadow:0 3px 0 var(--ink)}
+@media (max-width:760px){
+ #app{grid-template-columns:1fr;grid-template-rows:52vh 1fr}
+ canvas#c{grid-column:1;grid-row:1}
+ #top{right:0}
+ #shop{grid-column:1;grid-row:2;border-left:0;border-top:3px solid var(--ink)}
+ #sound{right:8px;top:calc(52vh - 36px);bottom:auto}
+ #mood{max-width:52%;font-size:11px}
+}
+</style></head><body>
+<div id="app"><canvas id="c"></canvas>
+ <div id="top"><div id="tok"><span id="n">0</span><small><span id="ps">0</span> tokens / sec</small></div><div id="mood"></div></div>
+ <button id="sound">SND on</button>
+ <div id="shop"><h2>Build the data center</h2><div id="items"></div></div></div>
+<script src="../shared/sfx.js"></script>
+<script>
+'use strict';
+// Papercraft: everything is layered cut-paper (flat fills + a soft contact shadow under every layer), NOT gradients on one plane.
+// Paper layer = path with fill, 1px lighter rim on its top edge (paper thickness), shadow offset by depth, subtle fibre noise tile.
+const cv = document.getElementById('c'), g = cv.getContext('2d'); let W = 0, H = 0, DPR = 1;
+const AUTO = new URLSearchParams(location.search).has('auto');
+let seed = 77; const rnd = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296);
+const fibre = document.createElement('canvas'); fibre.width = fibre.height = 128; { const f = fibre.getContext('2d'); const im = f.createImageData(128, 128); for (let i = 0; i < im.data.length; i += 4) { const v = 128 + (rnd() - .5) * 60; im.data[i] = im.data[i + 1] = im.data[i + 2] = v; im.data[i + 3] = 22; } f.putImageData(im, 0, 0); for (let i = 0; i < 90; i++) { f.strokeStyle = `rgba(90,60,30,.05)`; f.beginPath(); const x = rnd() * 128, y = rnd() * 128; f.moveTo(x, y); f.lineTo(x + (rnd() - .5) * 30, y + (rnd() - .5) * 8); f.stroke(); } }
+let fibrePat;
+function fit() { DPR = Math.min(devicePixelRatio || 1, 2); const r = cv.getBoundingClientRect(); W = r.width; H = r.height; cv.width = W * DPR; cv.height = H * DPR; g.setTransform(DPR, 0, 0, DPR, 0, 0); fibrePat = g.createPattern(fibre, 'repeat'); }
+addEventListener('resize', fit); fit();
+function paper(path, fill, depth = 1, opts = {}) {   // draw a cut-paper layer
+  g.save(); g.shadowColor = `rgba(58,44,36,${0.28 * Math.min(1.4, depth * .8)})`; g.shadowBlur = 6 + depth * 6; g.shadowOffsetY = 2 + depth * 3; g.fillStyle = fill; path(); g.fill(); g.restore();
+  g.save(); path(); g.clip(); g.fillStyle = fibrePat; g.fillRect(0, 0, W, H); if (opts.fold) { g.fillStyle = 'rgba(255,255,255,.18)'; g.fillRect(opts.fold[0], opts.fold[1], opts.fold[2], opts.fold[3]); g.fillStyle = 'rgba(58,44,36,.12)'; g.fillRect(opts.fold[0] + opts.fold[2], opts.fold[1], opts.fold[2], opts.fold[3]); } g.restore();
+  g.save(); g.strokeStyle = 'rgba(255,255,255,.55)'; g.lineWidth = 1.2; path(); g.stroke(); g.restore();
+}
+const rr = (x, y, w, h, r) => () => { g.beginPath(); g.roundRect(x, y, w, h, r); };
+const poly = (pts) => () => { g.beginPath(); pts.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.closePath(); };
+
+// ---------- economy ----------
+const G = { n: 0, total: 0, click: 1, t: 0, shake: 0, press: 0, coins: [], floaters: [], clouds: Array.from({ length: 6 }, (_, i) => ({ x: i * .2, y: .08 + rnd() * .22, s: .6 + rnd() * .7 })), protest: 0 };
+const ITEMS = [
+  { id: 'gpu', ic: '🟩', name: 'Paper GPU', desc: '+1 token / sec', base: 15, k: 1.15, ps: 1, col: '#7fd1ae' },
+  { id: 'rack', ic: '🗄️', name: 'Server Rack', desc: '+6 / sec', base: 120, k: 1.16, ps: 6, col: '#ff7a6b' },
+  { id: 'tower', ic: '🌫️', name: 'Cooling Tower', desc: '+32 / sec', base: 900, k: 1.17, ps: 32, col: '#8ec5e8' },
+  { id: 'hall', ic: '🏭', name: 'Training Hall', desc: '+170 / sec', base: 7500, k: 1.18, ps: 170, col: '#f2b94b' },
+  { id: 'fab', ic: '🔮', name: 'Chip Fab Origami', desc: '+900 / sec', base: 60000, k: 1.19, ps: 900, col: '#b79cf0' },
+  { id: 'lobby', ic: '📜', name: 'Hire a Lobbyist', desc: 'protesters leave, x1.15 all', base: 250000, k: 3, ps: 0, col: '#d0d0d0', mult: 1.15 },
+];
+const own = Object.fromEntries(ITEMS.map((i) => [i.id, 0]));
+let mult = 1; const cost = (it) => Math.ceil(it.base * Math.pow(it.k, own[it.id]));
+const PS = () => ITEMS.reduce((s, i) => s + own[i.id] * i.ps, 0) * mult;
+const fmt = (v) => v < 1e3 ? (v < 10 ? v.toFixed(1) : Math.floor(v)) + '' : v < 1e6 ? (v / 1e3).toFixed(1) + 'K' : v < 1e9 ? (v / 1e6).toFixed(2) + 'M' : (v / 1e9).toFixed(2) + 'B';
+const itemsEl = document.getElementById('items');
+ITEMS.forEach((it) => { const d = document.createElement('div'); d.className = 'item'; d.id = 'it-' + it.id; d.innerHTML = `<div class="ic" style="background:${it.col}">${it.ic}</div><div class="t"><b>${it.name} <span class="o"></span></b><span>${it.desc}</span></div><div class="p"></div>`; d.addEventListener('pointerdown', () => buy(it)); itemsEl.appendChild(d); it.el = d; });
+function buy(it) { const c = cost(it); if (G.n < c) { Sfx.play('error', { vol: .3 }); return; } G.n -= c; own[it.id]++; if (it.mult) mult *= it.mult; if (it.id === 'lobby') G.protest = 0; Sfx.play('buy', { vol: .6 }); G.shake = .2; G.floaters.push({ x: W * .35, y: H * .5, t: 0, s: '+' + it.name }); refresh(); }
+function refresh() { for (const it of ITEMS) { const c = cost(it); it.el.querySelector('.p').textContent = fmt(c); it.el.querySelector('.o').textContent = own[it.id] ? 'x' + own[it.id] : ''; it.el.classList.toggle('off', G.n < c); } document.getElementById('n').textContent = fmt(G.n); document.getElementById('ps').textContent = fmt(PS()); }
+const MOODS = [[0, 'Day one. One tiny paper GPU hums.'], [50, 'A protester shows up with a blank sign.'], [500, 'They are shouting "I can tell it is AI!"'], [5000, 'The crowd is bigger. Your GPUs bloom.'], [50000, 'Neighbours are asking about the electric bill.'], [500000, 'Everyone is mad and yet using you every day.']];
+let moodI = -1;
+function click(x, y) { const gain = G.click * mult * (1 + Math.floor(PS() * .02)); G.n += gain; G.total += gain; G.press = 1; Sfx.play('click', { vol: .5, rate: .9 + rnd() * .3 }); if (rnd() < .3) Sfx.play('coin', { vol: .2 }); G.floaters.push({ x, y, t: 0, s: '+' + fmt(gain) }); for (let i = 0; i < 3; i++) G.coins.push({ x: W * .3 + (rnd() - .5) * 30, y: H * .62, vx: (rnd() - .3) * 120, vy: -200 - rnd() * 120, r: 0, l: 1.2 }); refresh(); }
+cv.addEventListener('pointerdown', (ev) => { const r = cv.getBoundingClientRect(); const x = ev.clientX - r.left, y = ev.clientY - r.top; const b = btn(); if (Math.hypot(x - b.x, y - b.y) < b.r * 1.3) click(x, y); });
+document.getElementById('sound').addEventListener('pointerdown', (e) => { Sfx.setMuted(!Sfx.muted); e.target.textContent = 'SND ' + (Sfx.muted ? 'off' : 'on'); });
+Sfx.unlockOnGesture();
+const btn = () => { const s = Math.min(W, H); return { x: W * .3, y: H * .8, r: Math.max(40, s * .13) }; };
+
+// ---------- scene ----------
+const SKY = '#dff1e4';
+function drawScene(t) {
+  const hh = H, ww = W; g.fillStyle = SKY; g.fillRect(0, 0, ww, hh);
+  const sc = Math.min(ww / 700, hh / 520);
+  // paper sun (rotating scalloped disc)
+  const sx = ww * .82, sy = hh * .2, sr = 46 * sc; paper(() => { g.beginPath(); for (let i = 0; i < 24; i++) { const a = i / 24 * 6.283 + t * .1, r = i % 2 ? sr : sr * .84; g.lineTo(sx + Math.cos(a) * r, sy + Math.sin(a) * r); } g.closePath(); }, '#ffd36b', .6);
+  paper(() => { g.beginPath(); g.arc(sx, sy, sr * .6, 0, 7); }, '#ffe9a0', 1);
+  for (const c of G.clouds) { const cx = ((c.x + t * .008 * c.s) % 1.3 - .15) * ww, cy = c.y * hh; paper(() => { g.beginPath(); g.arc(cx, cy, 20 * sc * c.s, 0, 7); g.arc(cx + 24 * sc * c.s, cy + 6, 26 * sc * c.s, 0, 7); g.arc(cx + 52 * sc * c.s, cy + 2, 18 * sc * c.s, 0, 7); g.rect(cx, cy + 6, 52 * sc * c.s, 20 * sc * c.s); }, '#fffdf6', .5 + c.s * .4); }
+  // hills layers
+  const hill = (base, amp, col, d, ph) => paper(() => { g.beginPath(); g.moveTo(0, hh); for (let x = 0; x <= ww + 10; x += 10) g.lineTo(x, base + Math.sin(x * .01 + ph) * amp + Math.sin(x * .027 + ph * 2) * amp * .4); g.lineTo(ww, hh); g.closePath(); }, col, d);
+  hill(hh * .58, 14 * sc, '#bfe3cd', 1.2, 1); hill(hh * .66, 16 * sc, '#8fd0b0', 1.8, 3);
+  // server racks (folded cardboard: front panel + shaded side)
+  const racks = Math.min(14, Math.floor(own.rack / 1 + own.gpu / 4 + 1)); const bx = ww * .46, by = hh * .62;
+  for (let i = 0; i < Math.min(9, 2 + racks); i++) {
+    const x = bx + (i % 5) * 54 * sc + (i > 4 ? 24 * sc : 0), y = by - (i > 4 ? 38 * sc : 0) - Math.sin(t * 2 + i) * (own.rack > i ? 1 : 0), w = 44 * sc, h = 78 * sc;
+    const on = i < own.rack + 1; paper(rr(x, y - h, w, h, 4 * sc), on ? '#ff8f80' : '#d9c7a8', 1.4 + (i > 4 ? -.4 : 0), { fold: [x + w * .6, y - h, w * .2, h] });
+    for (let k = 0; k < 5; k++) { const ly = y - h + 10 * sc + k * 13 * sc; paper(rr(x + 6 * sc, ly, w - 12 * sc, 8 * sc, 2), '#fff4e0', .3); const blink = on && (Math.sin(t * 5 + i * 3 + k * 1.7) > .2); g.fillStyle = blink ? '#44e0a0' : '#bba98c'; g.beginPath(); g.arc(x + w - 11 * sc, ly + 4 * sc, 2.2 * sc, 0, 7); g.fill(); }
+  }
+  // cooling towers with paper steam
+  for (let i = 0; i < Math.min(3, own.tower); i++) { const x = ww * .46 + i * 70 * sc - 10 * sc, y = hh * .42; paper(poly([[x, y], [x + 46 * sc, y], [x + 38 * sc, y + 70 * sc], [x + 8 * sc, y + 70 * sc]]), '#a9d3ee', 1.6, { fold: [x + 24 * sc, y, 8 * sc, 70 * sc] });
+    for (let k = 0; k < 4; k++) { const u = ((t * .35 + k * .25 + i * .13) % 1); paper(() => { g.beginPath(); g.arc(x + 23 * sc + Math.sin(u * 5 + k) * 8 * sc, y - u * 80 * sc, (8 + u * 14) * sc, 0, 7); }, `rgba(255,253,246,${.95 - u * .9})`, .3); } }
+  if (own.hall) { const x = ww * .3, y = hh * .59; paper(poly([[x, y], [x + 110 * sc, y], [x + 110 * sc, y - 60 * sc], [x + 55 * sc, y - 90 * sc], [x, y - 60 * sc]]), '#f6c453', 1.5, { fold: [x + 55 * sc, y - 90 * sc, 55 * sc, 90 * sc] }); }
+  if (own.fab) { const x = ww * .08, y = hh * .6; paper(poly([[x, y], [x + 80 * sc, y], [x + 40 * sc, y - 100 * sc]]), '#b79cf0', 1.7, { fold: [x + 40 * sc, y - 100 * sc, 40 * sc, 100 * sc] }); }
+  // protest crowd outside the gate
+  const crowd = G.protest ? 0 : Math.min(18, Math.floor(Math.log10(G.total + 10) * 3.2)); const sign = ['AI SLOP', 'NO ROBOTS', 'BAN ME', 'I CAN TELL', '404 ART'];
+  for (let i = 0; i < crowd; i++) { const x = ww * (.03 + (i * 0.037) % .4) + (i % 3) * 9, y = hh * .72 + (i % 3) * 8 * sc, bob = Math.sin(t * 4 + i) * 2;
+    paper(rr(x, y - 22 * sc + bob, 10 * sc, 22 * sc, 4), ['#ff7a6b', '#6fb7e8', '#f2b94b', '#b79cf0'][i % 4], .6); paper(() => { g.beginPath(); g.arc(x + 5 * sc, y - 28 * sc + bob, 6 * sc, 0, 7); }, '#f4d3b4', .5);
+    const sy2 = y - 52 * sc + bob; paper(rr(x - 6 * sc, sy2, 26 * sc, 15 * sc, 2), '#fffdf6', .5); g.fillStyle = '#3a2c24'; g.font = `bold ${Math.max(6, 5.2 * sc)}px sans-serif`; g.textAlign = 'center'; g.fillText(sign[i % 5], x + 7 * sc, sy2 + 10 * sc); g.fillRect(x + 4 * sc, sy2 + 15 * sc, 2, 14 * sc); }
+  // ground
+  paper(() => { g.beginPath(); g.rect(0, hh * .76, ww, hh * .3); }, '#f0dfba', 2);
+  // the BIG BUTTON (a paper printer press)
+  const b = btn(), pr = G.press; const rb = b.r * (1 - .12 * pr);
+  paper(() => { g.beginPath(); g.arc(b.x, b.y + 10, b.r * 1.1, 0, 7); }, '#c9503f', 1.3);
+  paper(() => { g.beginPath(); g.arc(b.x, b.y + 10 * (1 - pr), rb, 0, 7); }, '#ff7a6b', 2.2 - pr * 1.6);
+  paper(() => { g.beginPath(); g.arc(b.x, b.y + 10 * (1 - pr) - 3, rb * .72, 0, 7); }, '#ff9d8f', 1);
+  g.fillStyle = '#fff'; g.font = `900 ${rb * .34}px "Trebuchet MS",sans-serif`; g.textAlign = 'center'; g.fillText('PRINT', b.x, b.y + 10 * (1 - pr) + rb * .12);
+  // printed tokens flying
+  for (const c of G.coins) { const a = Math.max(0, c.l); paper(() => { g.beginPath(); g.ellipse(c.x, c.y, 9 * Math.abs(Math.cos(c.r)) + 1.5, 9, 0, 0, 7); }, '#f2b94b', .5); }
+  for (const f of G.floaters) { g.globalAlpha = Math.max(0, 1 - f.t); g.fillStyle = '#3a2c24'; g.font = `900 ${20 + (1 - f.t) * 6}px "Trebuchet MS",sans-serif`; g.textAlign = 'center'; g.fillText(f.s, f.x, f.y - f.t * 60); } g.globalAlpha = 1;
+}
+let last = performance.now(), T = 0, acc = 0, auto = AUTO;
+function frame(now) {
+  const dt = Math.max(0, Math.min(.06, (now - last) / 1000)); last = now; T += dt;
+  const ps = PS(); G.n += ps * dt; G.total += ps * dt; G.press = Math.max(0, G.press - dt * 6); G.shake = Math.max(0, G.shake - dt);
+  for (const c of G.coins) { c.x += c.vx * dt; c.y += c.vy * dt; c.vy += 700 * dt; c.r += dt * 9; c.l -= dt; } G.coins = G.coins.filter((c) => c.l > 0);
+  for (const f of G.floaters) f.t += dt * 1.1; G.floaters = G.floaters.filter((f) => f.t < 1);
+  acc += dt; if (acc > .12) { acc = 0; refresh(); }
+  if (ps > 0 && ((T * 2) | 0) !== (((T - dt) * 2) | 0) && Math.random() < .5) Sfx.play('tick', { vol: .12 });
+  let mi = 0; for (let i = 0; i < MOODS.length; i++) if (G.total >= MOODS[i][0]) mi = i; if (mi !== moodI) { moodI = mi; document.getElementById('mood').textContent = MOODS[mi][1]; }
+  if (auto) { if (((T * 6) | 0) !== (((T - dt) * 6) | 0)) { const b = btn(); click(b.x, b.y); } for (const it of ITEMS) if (G.n >= cost(it) * 1.05 && it.id !== 'lobby') { buy(it); break; } }
+  g.save(); if (G.shake > 0) g.translate((Math.random() - .5) * 5 * G.shake * 5, (Math.random() - .5) * 5 * G.shake * 5); drawScene(T); g.restore();
+  requestAnimationFrame(frame);
+}
+window.__mill = { G, own, ITEMS, buy, click, PS, setAuto: (v) => (auto = v), btn, cost };
+refresh(); requestAnimationFrame(frame);
+</script></body></html>

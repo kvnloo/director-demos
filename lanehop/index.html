@@ -1,0 +1,228 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Lanehop - pixel rooftop runner</title>
+<meta name="theme-color" content="#1a0b2e">
+<style>
+:root{--ink:#f4e9ff;--gold:#ffd27a;--bg:#120822}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font-family:ui-monospace,Menlo,Consolas,monospace;overflow:hidden;touch-action:none}
+#wrap{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center}
+#stage{position:relative;width:min(100vw,calc(100vh*16/9));aspect-ratio:16/9;max-height:100vh}
+canvas#gl{width:100%;height:100%;object-fit:cover;display:block;image-rendering:pixelated;background:#120822}
+.hud{position:absolute;left:0;right:0;top:0;display:flex;justify-content:space-between;padding:calc(env(safe-area-inset-top) + 8px) 12px;font-size:clamp(10px,2.4vw,18px);letter-spacing:.08em;text-shadow:0 2px 0 #0008;pointer-events:none}
+.hud b{color:var(--gold);font-weight:700}
+#mute{pointer-events:auto;background:#0006;border:1px solid #fff3;color:var(--ink);font:inherit;padding:2px 8px;border-radius:6px}
+#msg{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:6px;pointer-events:none;text-shadow:0 2px 0 #0009}
+#msg h1{margin:0;font-size:clamp(18px,5vw,40px);letter-spacing:.2em;color:var(--gold)}
+#msg p{margin:0;font-size:clamp(10px,2.2vw,16px);opacity:.9}
+#pad{display:none;gap:10px;width:100%;padding:12px 12px calc(env(safe-area-inset-bottom) + 12px)}
+#pad button{flex:1;height:84px;border:0;border-radius:14px;font:700 16px ui-monospace,monospace;letter-spacing:.14em;color:#1a0b2e;background:linear-gradient(#ffd27a,#ff9e5e);box-shadow:0 5px 0 #8a4a2a;touch-action:none}
+#pad button:active{transform:translateY(4px);box-shadow:0 1px 0 #8a4a2a}
+#pad button.s{background:linear-gradient(#7af0ff,#58b5ff);box-shadow:0 5px 0 #1f5b8a}
+@media (max-aspect-ratio:1/1){#stage{width:100vw;aspect-ratio:4/3}#pad{display:flex}#wrap{justify-content:flex-start;padding-top:calc(env(safe-area-inset-top) + 40px)}}
+</style></head><body>
+<div id="wrap">
+ <div id="stage"><canvas id="gl"></canvas>
+  <div class="hud"><span>DIST <b id="d">0</b>m &nbsp; FISH <b id="f">0</b></span><span>BEST <b id="b">0</b> <button id="mute">SND</button></span></div>
+  <div id="msg"><h1>LANEHOP</h1><p>tap / space = jump &nbsp;&middot;&nbsp; down / swipe = slide</p><p style="opacity:.6">tap to start</p></div>
+ </div>
+ <div id="pad"><button id="bj">JUMP</button><button id="bs" class="s">SLIDE</button></div>
+</div>
+<script src="../shared/sfx.js"></script>
+<script>
+'use strict';
+// ====== procedural pixel runner. Scene is composed at 320x180 (one art px = one internal px), then lit by a WebGL2 pass:
+// albedo + emissive layer -> bloom (computed glow, never a painted halo) -> palette snap -> final. Seeded rng only. ======
+const W = 320, H = 180, GY = 138;               // internal size, ground (rooftop) line
+const q = new URLSearchParams(location.search), AUTO = q.has('auto');
+let seed = 1337; const rnd = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296);
+const A = document.createElement('canvas'); A.width = W; A.height = H; const a = A.getContext('2d');   // albedo
+const E = document.createElement('canvas'); E.width = W; E.height = H; const e = E.getContext('2d');   // emissive
+const R = (c, col, x, y, w, h) => { c.fillStyle = col; c.fillRect(x | 0, y | 0, w | 0, h | 0); };
+
+// ---------- WebGL2 light pass ----------
+const cv = document.getElementById('gl'); const gl = cv.getContext('webgl2', { antialias: false, alpha: false });
+if (!gl) { document.getElementById('msg').innerHTML = '<h1>WebGL2 needed</h1>'; }
+const VS = `#version 300 es
+in vec2 p; out vec2 uv; void main(){ uv = p*0.5+0.5; uv.y = 1.0-uv.y; gl_Position = vec4(p,0,1); }`;
+const FS = `#version 300 es
+precision highp float; in vec2 uv; out vec4 o;
+uniform sampler2D A, E; uniform vec2 px; uniform float t, hit;
+// 16 ramp snap: quantise each channel to 6 levels then warm/cool grade, ordered dither
+float bayer(vec2 f){ int x=int(mod(f.x,4.)), y=int(mod(f.y,4.)); int m[16]=int[16](0,8,2,10,12,4,14,6,3,11,1,9,15,7,13,5); return float(m[y*4+x])/16.; }
+void main(){
+  vec3 base = texture(A, uv).rgb; vec3 em = vec3(0.);
+  // bloom: 24 taps in two rings, wider than the art pixel
+  for(int i=0;i<24;i++){ float ang = float(i)*2.39996; float r = (i<12 ? 2.0 : 5.0) * (0.5 + float(i%12)/12.);
+    vec2 d = vec2(cos(ang),sin(ang))*r*px; em += texture(E, uv+d).rgb * (i<12?1.0:0.55); }
+  em /= 30.0; vec3 core = texture(E, uv).rgb;
+  vec3 c = base*(0.92 + 0.08*sin(t*0.5)) + core*0.35 + em*0.9;
+  c = mix(c, vec3(1.0,0.2,0.3)*c.r*1.6, hit*0.35);
+  float vig = smoothstep(1.15, 0.35, length((uv-0.5)*vec2(1.0,1.2))); c *= mix(0.78,1.0,vig);
+  float d = (bayer(floor(uv/px))-0.5)/7.0;
+  c = floor(c*10.0 + 0.5 + d*0.35)/10.0;
+  o = vec4(c,1.0);
+}`;
+function sh(t, s) { const o = gl.createShader(t); gl.shaderSource(o, s); gl.compileShader(o); if (!gl.getShaderParameter(o, gl.COMPILE_STATUS)) throw gl.getShaderInfoLog(o); return o; }
+const prog = gl.createProgram(); gl.attachShader(prog, sh(gl.VERTEX_SHADER, VS)); gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, FS)); gl.linkProgram(prog); gl.useProgram(prog);
+const vb = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, vb); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+const loc = gl.getAttribLocation(prog, 'p'); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+function tex(unit) { const t = gl.createTexture(); gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, t); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE); return t; }
+const tA = tex(0), tE = tex(1);
+gl.uniform1i(gl.getUniformLocation(prog, 'A'), 0); gl.uniform1i(gl.getUniformLocation(prog, 'E'), 1);
+const uT = gl.getUniformLocation(prog, 't'), uH = gl.getUniformLocation(prog, 'hit'), uPx = gl.getUniformLocation(prog, 'px');
+function fit() { const r = cv.getBoundingClientRect(), dpr = Math.min(devicePixelRatio || 1, 3); const k = Math.max(1, Math.floor(r.width * dpr / W)); cv.width = Math.max(W, Math.round(r.width * dpr)); cv.height = Math.round(cv.width * H / W); gl.viewport(0, 0, cv.width, cv.height); gl.uniform2f(uPx, 1 / W, 1 / H); }
+addEventListener('resize', fit); fit();
+function present(t, hit) {
+  gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, tA); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, A);
+  gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, tE); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, E);
+  gl.uniform1f(uT, t); gl.uniform1f(uH, hit); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+}
+
+// ---------- world: far -> near planes with rigid parallax ----------
+function mkSkyline(n, minH, maxH, minW, maxW, pal, winP) {
+  const bs = []; let x = 0; while (x < n) { const w = minW + (rnd() * (maxW - minW) | 0), h = minH + (rnd() * (maxH - minH) | 0); const wins = []; for (let yy = 6; yy < h - 4; yy += 6) for (let xx = 3; xx < w - 3; xx += 5) if (rnd() < winP) wins.push([xx, yy, rnd() < .12 ? 1 : 0]); bs.push({ x, w, h, c: pal[rnd() * pal.length | 0], wins, ant: rnd() < .35 }); x += w + (rnd() * 3 | 0); } return { bs, len: x };
+}
+const far = mkSkyline(960, 46, 92, 14, 30, ['#2a1448', '#2e1752', '#331a5a'], .1);
+const mid = mkSkyline(960, 36, 78, 18, 36, ['#1e0f3a', '#240f40', '#1b0d33'], .14);
+const near = mkSkyline(960, 22, 50, 22, 44, ['#140a29', '#170b2b'], .18);
+const stars = Array.from({ length: 60 }, () => [rnd() * W, rnd() * 70, rnd()]);
+const SKY = ['#ff7ac6', '#f45db0', '#c8489f', '#8b3a96', '#4b2878', '#2a1650', '#1a0b2e'];
+function drawBuildings(c, em, sk, scroll, base, tt, glowK) {
+  const off = scroll % sk.len;
+  for (let rep = -1; rep <= 1; rep++) for (const b of sk.bs) {
+    const x = Math.round(b.x - off + rep * sk.len); if (x > W || x + b.w < 0) continue;
+    R(c, b.c, x, base - b.h, b.w, b.h); R(c, '#ffffff10', x, base - b.h, 1, b.h); if (b.ant) { R(c, b.c, x + (b.w >> 1), base - b.h - 7, 1, 7); if ((tt * 1.3 + b.x) % 2 < 1) R(em, '#ff3355', x + (b.w >> 1), base - b.h - 7, 1, 1); }
+    for (const [wx, wy, bl] of b.wins) { const on = ((b.x * 7 + wx * 13 + wy) % 11) / 11 < glowK; if (!on) continue; const col = bl ? '#5fe8ff' : ((wx + wy) % 3 ? '#ffd27a' : '#ff9eb8'); R(c, col, x + wx, base - b.h + wy, 2, 3); R(em, col, x + wx, base - b.h + wy, 2, 3); }
+  }
+}
+// ---------- game state ----------
+const S = { mode: 'ready', t: 0, speed: 92, dist: 0, fish: 0, best: +(localStorage.getItem('lanehop.best') || 0), scroll: 0, obs: [], gaps: [], pick: [], nextX: 220, hit: 0, shake: 0, parts: [], train: -400 };
+const P = { x: 58, y: GY, vy: 0, on: true, slide: 0, jumps: 0, dead: false, run: 0, coyote: 0, buf: 0 };
+const GR = 760, JV = 255;
+function reset() { seed = 1337 + (S.runs = (S.runs || 0) + 1) * 17; Object.assign(S, { t: 0, speed: 92, dist: 0, fish: 0, obs: [], gaps: [], pick: [], nextX: 220, hit: 0, parts: [] }); Object.assign(P, { y: GY, vy: 0, on: true, slide: 0, jumps: 0, dead: false, coyote: 0, buf: 0 }); }
+function spawn() {
+  while (S.nextX < S.dist * 4 + W + 160) {   // world units: x px
+    const x = S.nextX, k = rnd();
+    if (k < .34) S.obs.push({ x, kind: 'barrier', w: 14, h: 15 });
+    else if (k < .52) S.obs.push({ x, kind: 'pipe', w: 26, h: 7, y: GY - 16 });  // slide under
+    else if (k < .70) S.gaps.push({ x, w: 34 + (rnd() * 12 | 0) });
+    else if (k < .80) { S.obs.push({ x, kind: 'crate', w: 12, h: 11 }); S.obs.push({ x: x + 14, kind: 'crate', w: 12, h: 18 }); }
+    if (rnd() < .65) { const n = 3 + (rnd() * 3 | 0), hy = rnd() < .5 ? GY - 18 : GY - 46; for (let i = 0; i < n; i++) S.pick.push({ x: x - 22 + i * 12, y: hy - Math.sin(i / (n - 1) * Math.PI) * 8, got: false }); }
+    S.nextX += 120 + rnd() * 90;
+  }
+}
+function jump() { if (S.mode === 'ready') { start(); } if (S.mode === 'dead') { if (S.t > .5) { reset(); start(); } return; } P.buf = .12; }
+function start() { S.mode = 'run'; document.getElementById('msg').style.display = 'none'; Sfx.ensure(); }
+function slide(on) { if (S.mode !== 'run') return; if (on && P.on && !P.slide) { P.slide = .55; Sfx.play('slide', { vol: .6 }); } if (on && !P.on) P.vy += 300; }
+function die() { if (P.dead) return; P.dead = true; S.mode = 'dead'; S.t = 0; S.hit = 1; S.shake = .35; Sfx.play('hurt'); Sfx.play('death', { vol: .5 }); if (S.dist > S.best) { S.best = Math.floor(S.dist); localStorage.setItem('lanehop.best', S.best); }
+  const m = document.getElementById('msg'); m.style.display = 'flex'; m.innerHTML = `<h1>TOO SLOW</h1><p>${Math.floor(S.dist)}m &middot; ${S.fish} fish</p><p style="opacity:.6">tap to retry</p>`; }
+function burst(x, y, n, col, sp) { for (let i = 0; i < n; i++) S.parts.push({ x, y, vx: (rnd() - .5) * sp, vy: -rnd() * sp * .8, l: .35 + rnd() * .3, col }); }
+function overGap(px) { for (const g of S.gaps) { const gx = g.x - S.dist * 4 + 0; if (px > gx + 3 && px < gx + g.w - 3) return true; } return false; }
+
+// ---------- sprites (procedural, whole-pixel rects, animated) ----------
+function drawCat(c, em, x, y, t) {
+  const sl = P.slide > 0, fr = P.on ? (Math.floor(Math.abs(P.run) * 9) % 4) : 0, by = y;
+  const fur = '#ffb86b', dk = '#c77a3c', lt = '#ffe0b0';
+  if (sl) { R(c, fur, x - 8, by - 6, 18, 6); R(c, lt, x - 6, by - 3, 12, 3); R(c, fur, x + 8, by - 8, 7, 6); R(c, dk, x + 9, by - 10, 2, 3); R(c, dk, x + 13, by - 10, 2, 3); R(c, '#1a0b2e', x + 13, by - 6, 1, 1); R(c, dk, x - 12, by - 5, 5, 2); }
+  else {
+    const bob = P.on ? (fr % 2) : 0;
+    R(c, fur, x - 7, by - 13 - bob, 14, 8); R(c, lt, x - 3, by - 9 - bob, 8, 4);             // body
+    R(c, fur, x + 5, by - 19 - bob, 8, 8); R(c, dk, x + 5, by - 22 - bob, 2, 4); R(c, dk, x + 11, by - 22 - bob, 2, 4); // head, ears
+    R(c, '#1a0b2e', x + 10, by - 16 - bob, 1, 2); R(em, '#7af0ff', x + 10, by - 16 - bob, 1, 1); R(c, '#ff8fa8', x + 12, by - 14 - bob, 1, 1);
+    const l = [[0, 0, 1, 0], [1, 1, 0, 0], [2, 0, 0, 1], [1, 0, 1, 0]][fr];
+    if (P.on) { R(c, dk, x - 6 + l[0] * 2, by - 5, 3, 5 - l[2]); R(c, dk, x + 1 + l[1] * 2, by - 5, 3, 5 - l[3]); R(c, dk, x - 4 - l[1] * 2, by - 5, 3, 4); R(c, dk, x + 4 - l[0] * 2, by - 5, 3, 4); }
+    else { R(c, dk, x - 8, by - 6, 4, 3); R(c, dk, x + 6, by - 6, 4, 3); R(c, dk, x - 1, by - 5, 3, 3); }
+    for (let i = 0; i < 6; i++) R(c, fur, x - 9 - i * 2, by - 14 - bob - Math.sin(t * 9 + i * .8) * 2 - i * .5, 2, 2); // tail
+    R(c, '#ff3b5c', x + 4, by - 12 - bob, 4, 2); for (let i = 0; i < 5; i++) { const sy = Math.sin(t * 14 + i) * 1.4; R(c, i % 2 ? '#ff3b5c' : '#c81e44', x + 3 - i * 2, by - 11 - bob + sy - (P.on ? 0 : P.vy * .01), 2, 2); } // scarf trail
+  }
+}
+function drawObs(c, em, o, ox, tt) {
+  if (o.kind === 'barrier') { R(c, '#2b2540', ox, GY - 15, 14, 15); for (let i = 0; i < 14; i += 4) { R(c, '#ffd27a', ox + i, GY - 13, 2, 3); R(c, '#ffd27a', ox + i + 2, GY - 7, 2, 3); } R(em, '#ff9e2a', ox + 6, GY - 16, 2, 2); if ((tt * 3 | 0) % 2) R(em, '#ffd27a', ox + 5, GY - 17, 4, 1); }
+  else if (o.kind === 'pipe') { R(c, '#3b3359', ox, o.y, 26, 7); R(c, '#554a80', ox, o.y, 26, 2); R(c, '#2b2540', ox + 2, o.y + 7, 3, 16); R(c, '#2b2540', ox + 21, o.y + 7, 3, 16); R(em, '#ff5ca8', ox + 4, o.y + 3, 18, 1); R(c, '#ff5ca8', ox + 4, o.y + 3, 18, 1); }
+  else if (o.kind === 'crate') { R(c, '#7a5a3a', ox, GY - o.h, 12, o.h); R(c, '#9b7449', ox, GY - o.h, 12, 2); R(c, '#4d3622', ox + 5, GY - o.h, 2, o.h); }
+}
+function rect(x, y, w, h) { return { x, y, w, h }; }
+const hit = (p, q) => p.x < q.x + q.w && p.x + p.w > q.x && p.y < q.y + q.h && p.y + p.h > q.y;
+
+// ---------- bot (AUTO=1 or window.__bot) ----------
+let bot = AUTO;
+function botThink() {
+  if (!bot || S.mode !== 'run') { if (bot && S.mode === 'ready') start(); if (bot && S.mode === 'dead' && S.t > 1.2) { reset(); start(); } return; }
+  for (const o of S.obs) { const ox = o.x - S.dist * 4, d = ox - (P.x + 6); if (d > -2 && d < 30 + S.speed * .12) { if (o.kind === 'pipe') { if (!P.slide && P.on) slide(true); } else if (P.on && d < 20 + S.speed * .1) P.buf = .1; } }
+  for (const g of S.gaps) { const gx = g.x - S.dist * 4, d = gx - (P.x + 4); if (d > 0 && d < 22 + S.speed * .09 && P.on) P.buf = .1; }
+}
+
+// ---------- loop ----------
+let last = performance.now(), T = 0;
+function step(dt) {
+  T += dt; S.t += dt;
+  if (S.mode === 'run') {
+    S.speed = Math.min(190, 92 + S.dist * .12); const dx = S.speed * dt; S.dist += dx / 4; S.scroll += dx; P.run += dt * (S.speed / 90);
+    spawn(); botThink();
+    if (P.slide > 0) { P.slide -= dt; }
+    const wasOn = P.on; P.on = P.y >= GY - 0.01 && !overGap(P.x + 3);
+    if (P.on) { P.coyote = .09; P.jumps = 0; } else P.coyote -= dt;
+    if (P.buf > 0) { P.buf -= dt; if (P.coyote > 0) { P.vy = -JV; P.on = false; P.y -= 1; P.coyote = 0; P.jumps = 1; P.buf = 0; P.slide = 0; Sfx.play('jump', { vol: .7 }); burst(P.x, GY, 5, '#ffe0b0', 40); } }
+    if (!P.on) { P.vy += GR * dt; P.y += P.vy * dt; }
+    // ground rule: land only if over solid ground, else fall
+    if (P.y >= GY && !overGap(P.x + 3) && P.vy >= 0) { if (!wasOn && P.vy > 80) { Sfx.play('land', { vol: .6 }); burst(P.x, GY, 6, '#d9b6ff', 50); S.shake = .08; } P.y = GY; P.vy = 0; P.on = true; }
+    else if (P.y >= GY && overGap(P.x + 3)) { P.on = false; if (P.y > GY + 40) die(); } 
+    // hit test
+    const pb = P.slide > 0 ? rect(P.x - 8, P.y - 6, 22, 6) : rect(P.x - 6, P.y - 19, 18, 19);
+    for (const o of S.obs) { const ox = o.x - S.dist * 4; if (ox > W + 40 || ox < -60) continue; const ob = o.kind === 'pipe' ? rect(ox, o.y, 26, 7) : rect(ox + 1, GY - o.h, o.w - 2, o.h); if (hit(pb, ob)) { die(); break; } }
+    for (const p of S.pick) { if (p.got) continue; const px = p.x - S.dist * 4; if (Math.abs(px - P.x - 3) < 9 && Math.abs(p.y - (P.y - 10)) < 12) { p.got = true; S.fish++; Sfx.play('coin', { vol: .45, rate: 1 + Math.min(.5, S.fish % 8 * .05) }); burst(px, p.y, 5, '#7af0ff', 40); } }
+    S.obs = S.obs.filter((o) => o.x - S.dist * 4 > -80); S.pick = S.pick.filter((p) => p.x - S.dist * 4 > -30 && !p.got); S.gaps = S.gaps.filter((g) => g.x - S.dist * 4 > -90);
+    if (S.speed > 100 && (T * 10 | 0) !== ((T - dt) * 10 | 0) && P.on) { if (!(Math.random() < 0.7)) Sfx.play('step', { vol: .18 }); }
+  } else if (S.mode === 'ready') { S.scroll += 40 * dt; P.run += dt * .8; botThink(); }
+  else { P.y += Math.min(60, (P.y < GY + 60 ? 120 : 0)) * dt * (overGap(P.x) ? 3 : 0); }
+  S.hit = Math.max(0, S.hit - dt * 3); S.shake = Math.max(0, S.shake - dt);
+  for (const p of S.parts) { p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 300 * dt; p.l -= dt; } S.parts = S.parts.filter((p) => p.l > 0);
+}
+function draw() {
+  const t = T, sc = S.scroll;
+  // sky ramp
+  for (let i = 0; i < SKY.length; i++) R(a, SKY[i], 0, i * 14, W, 15); R(e, '#000', 0, 0, W, H); e.clearRect(0, 0, W, H);
+  for (const s of stars) if (s[1] < 40 && (Math.sin(t * 1.5 + s[2] * 20) > -.3)) R(a, '#ffffff', s[0], s[1], 1, 1);
+  // sun (emissive core; glow comes from the shader)
+  const sx = 232, sy = 70; a.fillStyle = '#ffc878'; a.beginPath(); a.arc(sx, sy, 22, 0, 7); a.fill(); e.fillStyle = '#7a3a30'; e.beginPath(); e.arc(sx, sy, 22, 0, 7); e.fill();
+  for (let i = 0; i < 6; i++) { R(a, SKY[Math.min(6, 2 + i)], sx - 24, sy + 4 + i * 5, 48, 1 + (i >> 1)); }
+  drawBuildings(a, e, far, sc * .12, 118, t, .35); R(a, '#4b2878aa', 0, 100, W, 18);
+  drawBuildings(a, e, mid, sc * .28, 128, t, .5);
+  // elevated train (passes sometimes), rigid with mid plane
+  S.train = ((S.train + 220 * 1 / 60 * (S.mode === 'run' ? 1 : .3)) % 1700); const tx = W + 40 - S.train; if (tx > -300) { for (let i = 0; i < 3; i++) { const x = tx + i * 62; R(a, '#3a2a62', x, 108, 60, 14); R(a, '#5b45a0', x, 108, 60, 2); for (let k = 0; k < 6; k++) { R(a, '#ffe9a8', x + 4 + k * 9, 111, 6, 5); R(e, '#ffd27a', x + 4 + k * 9, 111, 6, 5); } } }
+  drawBuildings(a, e, near, sc * .5, 138, t, .6);
+  // rooftop with gaps
+  R(a, '#1c1033', 0, GY, W, H - GY); R(a, '#2f1d54', 0, GY, W, 3); R(a, '#ffffff14', 0, GY, W, 1);
+  for (let x = -((sc | 0) % 16); x < W; x += 16) { R(a, '#24153f', x, GY + 6, 1, H - GY - 6); R(a, '#150a28', x + 4, GY + 20, 8, 2); }
+  for (let x = -((sc | 0) % 64); x < W; x += 64) { R(a, '#2f1d54', x, GY - 4, 2, 4); R(a, '#7af0ff', x, GY + 8, 40, 1); R(e, '#33c9e0', x, GY + 8, 40, 1); } // under-lit pipe trim
+  for (const g of S.gaps) { const gx = (g.x - S.dist * 4) | 0; if (gx > W || gx + g.w < 0) continue; R(a, '#120822', gx, GY, g.w, H - GY); for (let y = GY; y < H; y += 6) R(a, '#2a1650', gx, y, g.w, 1); R(e, '#7a2a8a', gx, GY + 2, g.w, 1); }
+  // lamps: real light sources lighting the cat
+  const lampX = ((((200 - sc * 1) % 320) + 320) % 320) | 0; R(a, '#2f1d54', lampX, GY - 30, 2, 30); R(a, '#2f1d54', lampX, GY - 30, 8, 2); R(e, '#ffe9a8', lampX + 6, GY - 28, 4, 2);
+  for (const p of S.pick) { const px = (p.x - S.dist * 4) | 0; if (px < -8 || px > W + 8) continue; const bb = Math.sin(t * 5 + p.x) * 1.5; R(a, '#9ff2ff', px - 3, p.y + bb, 6, 3); R(a, '#9ff2ff', px - 4, p.y + bb + 1, 2, 1); R(a, '#9ff2ff', px + 3, p.y + bb - 1, 2, 5); R(e, '#33c9e0', px - 3, p.y + bb, 6, 3); }
+  for (const o of S.obs) { const ox = (o.x - S.dist * 4) | 0; if (ox < -40 || ox > W + 10) continue; drawObs(a, e, o, ox, t); }
+  const sh = S.shake > 0 ? ((rnd() - .5) * 4) | 0 : 0;
+  if (!P.dead || S.t < .6) drawCat(a, e, P.x + sh, P.y | 0, t);
+  // cat rim from the sun (lit plane, not a stroke)
+  for (const p of S.parts) R(a, p.col, p.x, p.y, 2, 2);
+  // wet reflections on lower strip
+  a.globalAlpha = .12; a.drawImage(A, 0, GY - 20, W, 20, 0, GY + 5, W, 20); a.globalAlpha = 1;
+  present(t, S.hit);
+  document.getElementById('d').textContent = Math.floor(S.dist); document.getElementById('f').textContent = S.fish; document.getElementById('b').textContent = S.best;
+}
+function frame(now) { const dt = Math.max(0, Math.min(.05, (now - last) / 1000)); last = now; step(dt); draw(); requestAnimationFrame(frame); }
+
+// ---------- input ----------
+addEventListener('keydown', (ev) => { if (ev.code === 'Space' || ev.code === 'ArrowUp' || ev.code === 'KeyW') { ev.preventDefault(); jump(); } if (ev.code === 'ArrowDown' || ev.code === 'KeyS') { ev.preventDefault(); slide(true); } });
+const stage = document.getElementById('stage'); let ty = 0, tid = null;
+stage.addEventListener('pointerdown', (ev) => { ty = ev.clientY; tid = ev.pointerId; jump(); });
+stage.addEventListener('pointermove', (ev) => { if (tid === ev.pointerId && ev.clientY - ty > 28) { slide(true); tid = null; } });
+addEventListener('pointerup', () => { tid = null; });
+document.getElementById('bj').addEventListener('pointerdown', (ev) => { ev.stopPropagation(); jump(); });
+document.getElementById('bs').addEventListener('pointerdown', (ev) => { ev.stopPropagation(); slide(true); });
+const mb = document.getElementById('mute'); mb.addEventListener('pointerdown', (ev) => { ev.stopPropagation(); Sfx.setMuted(!Sfx.muted); mb.style.opacity = Sfx.muted ? .4 : 1; });
+Sfx.unlockOnGesture();
+window.__lanehop = { S, P, jump, slide, setBot: (v) => (bot = v), start, get bot() { return bot; } };
+reset(); S.mode = 'ready'; requestAnimationFrame(frame);
+</script></body></html>
