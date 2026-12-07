@@ -6,25 +6,26 @@
 <style>
 :root{--ink:#f4e9ff;--gold:#ffd27a;--bg:#120822}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}
-html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font-family:ui-monospace,Menlo,Consolas,monospace;overflow:hidden;touch-action:none}
-#wrap{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center}
-#stage{position:relative;width:min(100vw,calc(100vh*16/9));aspect-ratio:16/9;max-height:100vh}
+html,body{margin:0;height:100%;height:100dvh;overscroll-behavior:none;background:var(--bg);color:var(--ink);font-family:ui-monospace,Menlo,Consolas,monospace;overflow:hidden;touch-action:none}
+#wrap{position:fixed;inset:0}
+#stage{position:absolute;inset:0}
 canvas#gl{width:100%;height:100%;object-fit:cover;display:block;image-rendering:pixelated;background:#120822}
-.hud{position:absolute;left:0;right:0;top:0;display:flex;justify-content:space-between;padding:calc(env(safe-area-inset-top) + 8px) 12px;font-size:clamp(10px,2.4vw,18px);letter-spacing:.08em;text-shadow:0 2px 0 #0008;pointer-events:none}
+.hud{position:absolute;left:0;right:0;top:0;display:flex;justify-content:space-between;align-items:flex-start;padding:calc(env(safe-area-inset-top) + 10px) calc(env(safe-area-inset-right) + 14px) 0 calc(env(safe-area-inset-left) + 14px);font-size:clamp(12px,3.4vw,18px);letter-spacing:.08em;text-shadow:0 2px 0 #0008;pointer-events:none}
 .hud b{color:var(--gold);font-weight:700}
-#mute{pointer-events:auto;background:#0006;border:1px solid #fff3;color:var(--ink);font:inherit;padding:2px 8px;border-radius:6px}
+#mute{pointer-events:auto;background:#0006;border:1px solid #fff3;color:var(--ink);font:inherit;min-width:48px;min-height:44px;padding:2px 10px;border-radius:10px;vertical-align:middle;margin-left:6px}
 #msg{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:6px;pointer-events:none;text-shadow:0 2px 0 #0009}
-#msg h1{margin:0;font-size:clamp(18px,5vw,40px);letter-spacing:.2em;color:var(--gold)}
-#msg p{margin:0;font-size:clamp(10px,2.2vw,16px);opacity:.9}
-#pad{display:none;gap:10px;width:100%;padding:12px 12px calc(env(safe-area-inset-bottom) + 12px)}
-#pad button{flex:1;height:84px;border:0;border-radius:14px;font:700 16px ui-monospace,monospace;letter-spacing:.14em;color:#1a0b2e;background:linear-gradient(#ffd27a,#ff9e5e);box-shadow:0 5px 0 #8a4a2a;touch-action:none}
+#msg h1{margin:0;font-size:clamp(24px,8vw,44px);letter-spacing:.2em;color:var(--gold)}
+#msg p{margin:0;font-size:clamp(12px,3.4vw,16px);opacity:.9}
+#pad{display:none;position:absolute;left:0;right:0;bottom:0;gap:12px;padding:12px calc(env(safe-area-inset-right) + 14px) calc(env(safe-area-inset-bottom) + 14px) calc(env(safe-area-inset-left) + 14px)}
+#pad button{flex:1;height:76px;border:0;border-radius:14px;font:700 16px ui-monospace,monospace;letter-spacing:.14em;color:#1a0b2e;background:linear-gradient(#ffd27a,#ff9e5e);box-shadow:0 5px 0 #8a4a2a;touch-action:none}
 #pad button:active{transform:translateY(4px);box-shadow:0 1px 0 #8a4a2a}
 #pad button.s{background:linear-gradient(#7af0ff,#58b5ff);box-shadow:0 5px 0 #1f5b8a}
-@media (max-aspect-ratio:1/1){#stage{width:100vw;aspect-ratio:4/3}#pad{display:flex}#wrap{justify-content:flex-start;padding-top:calc(env(safe-area-inset-top) + 40px)}}
+@media (pointer:coarse){#pad{display:flex}}
+@media (pointer:coarse) and (orientation:landscape){#pad{left:auto;right:0;width:46%}#pad button{height:64px}}
 </style></head><body>
 <div id="wrap">
  <div id="stage"><canvas id="gl"></canvas>
-  <div class="hud"><span>DIST <b id="d">0</b>m &nbsp; FISH <b id="f">0</b></span><span>BEST <b id="b">0</b> <button id="mute">SND</button></span></div>
+  <div class="hud"><span>DIST <b id="d">0</b>m<br>FISH <b id="f">0</b></span><span>BEST <b id="b">0</b> <button id="mute">SND</button></span></div>
   <div id="msg"><h1>LANEHOP</h1><p>tap / space = jump &nbsp;&middot;&nbsp; down / swipe = slide</p><p style="opacity:.6">tap to start</p></div>
  </div>
  <div id="pad"><button id="bj">JUMP</button><button id="bs" class="s">SLIDE</button></div>
@@ -34,7 +35,13 @@ canvas#gl{width:100%;height:100%;object-fit:cover;display:block;image-rendering:
 'use strict';
 // ====== procedural pixel runner. Scene is composed at 320x180 (one art px = one internal px), then lit by a WebGL2 pass:
 // albedo + emissive layer -> bloom (computed glow, never a painted halo) -> palette snap -> final. Seeded rng only. ======
-const W = 320, H = 180, GY = 138;               // internal size, ground (rooftop) line
+const VA = innerWidth / Math.max(1, innerHeight), PORTRAIT = VA < 1;
+// adaptive internal size: landscape = 180 tall, as wide as the screen; portrait = 200 wide, as tall as the screen
+const W = PORTRAIT ? 200 : Math.max(260, Math.min(420, Math.round(180 * VA)));
+const H = PORTRAIT ? Math.max(260, Math.min(480, Math.round(200 / VA))) : 180;
+const GY = PORTRAIT ? Math.round(H * 0.7) : 138;   // ground (rooftop) line
+const GK = GY / 138;
+{ const _p = PORTRAIT; addEventListener('resize', () => { if ((innerWidth / innerHeight < 1) !== _p) location.reload(); }); }
 const q = new URLSearchParams(location.search), AUTO = q.has('auto');
 let seed = 1337; const rnd = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296);
 const A = document.createElement('canvas'); A.width = W; A.height = H; const a = A.getContext('2d');   // albedo
@@ -72,7 +79,7 @@ function tex(unit) { const t = gl.createTexture(); gl.activeTexture(gl.TEXTURE0 
 const tA = tex(0), tE = tex(1);
 gl.uniform1i(gl.getUniformLocation(prog, 'A'), 0); gl.uniform1i(gl.getUniformLocation(prog, 'E'), 1);
 const uT = gl.getUniformLocation(prog, 't'), uH = gl.getUniformLocation(prog, 'hit'), uPx = gl.getUniformLocation(prog, 'px');
-function fit() { const r = cv.getBoundingClientRect(), dpr = Math.min(devicePixelRatio || 1, 3); const k = Math.max(1, Math.floor(r.width * dpr / W)); cv.width = Math.max(W, Math.round(r.width * dpr)); cv.height = Math.round(cv.width * H / W); gl.viewport(0, 0, cv.width, cv.height); gl.uniform2f(uPx, 1 / W, 1 / H); }
+function fit() { const r = cv.getBoundingClientRect(), dpr = Math.min(devicePixelRatio || 1, 3); const k = Math.max(1, Math.floor(r.width * dpr / W)); cv.width = Math.max(W, Math.round(r.width * dpr)); cv.height = Math.max(H, Math.round(r.height * dpr)); gl.viewport(0, 0, cv.width, cv.height); gl.uniform2f(uPx, 1 / W, 1 / H); }
 addEventListener('resize', fit); fit();
 function present(t, hit) {
   gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, tA); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, A);
@@ -84,10 +91,10 @@ function present(t, hit) {
 function mkSkyline(n, minH, maxH, minW, maxW, pal, winP) {
   const bs = []; let x = 0; while (x < n) { const w = minW + (rnd() * (maxW - minW) | 0), h = minH + (rnd() * (maxH - minH) | 0); const wins = []; for (let yy = 6; yy < h - 4; yy += 6) for (let xx = 3; xx < w - 3; xx += 5) if (rnd() < winP) wins.push([xx, yy, rnd() < .12 ? 1 : 0]); bs.push({ x, w, h, c: pal[rnd() * pal.length | 0], wins, ant: rnd() < .35 }); x += w + (rnd() * 3 | 0); } return { bs, len: x };
 }
-const far = mkSkyline(960, 46, 92, 14, 30, ['#2a1448', '#2e1752', '#331a5a'], .1);
-const mid = mkSkyline(960, 36, 78, 18, 36, ['#1e0f3a', '#240f40', '#1b0d33'], .14);
-const near = mkSkyline(960, 22, 50, 22, 44, ['#140a29', '#170b2b'], .18);
-const stars = Array.from({ length: 60 }, () => [rnd() * W, rnd() * 70, rnd()]);
+const far = mkSkyline(960, 46 * GK | 0, 92 * GK | 0, 14, 30, ['#2a1448', '#2e1752', '#331a5a'], .1);
+const mid = mkSkyline(960, 36 * GK | 0, 78 * GK | 0, 18, 36, ['#1e0f3a', '#240f40', '#1b0d33'], .14);
+const near = mkSkyline(960, 22 * GK | 0, 50 * GK | 0, 22, 44, ['#140a29', '#170b2b'], .18);
+const stars = Array.from({ length: 60 }, () => [rnd() * W, rnd() * GY * .5, rnd()]);
 const SKY = ['#ff7ac6', '#f45db0', '#c8489f', '#8b3a96', '#4b2878', '#2a1650', '#1a0b2e'];
 function drawBuildings(c, em, sk, scroll, base, tt, glowK) {
   const off = scroll % sk.len;
@@ -183,16 +190,16 @@ function step(dt) {
 function draw() {
   const t = T, sc = S.scroll;
   // sky ramp
-  for (let i = 0; i < SKY.length; i++) R(a, SKY[i], 0, i * 14, W, 15); R(e, '#000', 0, 0, W, H); e.clearRect(0, 0, W, H);
-  for (const s of stars) if (s[1] < 40 && (Math.sin(t * 1.5 + s[2] * 20) > -.3)) R(a, '#ffffff', s[0], s[1], 1, 1);
+  const BH = Math.ceil(GY * .71 / 7); R(a, SKY[6], 0, 0, W, H); for (let i = 0; i < SKY.length; i++) R(a, SKY[i], 0, i * BH, W, BH + 1); R(e, '#000', 0, 0, W, H); e.clearRect(0, 0, W, H);
+  for (const s of stars) if (s[1] < GY * .3 && (Math.sin(t * 1.5 + s[2] * 20) > -.3)) R(a, '#ffffff', s[0], s[1], 1, 1);
   // sun (emissive core; glow comes from the shader)
-  const sx = 232, sy = 70; a.fillStyle = '#ffc878'; a.beginPath(); a.arc(sx, sy, 22, 0, 7); a.fill(); e.fillStyle = '#7a3a30'; e.beginPath(); e.arc(sx, sy, 22, 0, 7); e.fill();
+  const sx = W * .72 | 0, sy = GY * .5 | 0; a.fillStyle = '#ffc878'; a.beginPath(); a.arc(sx, sy, 22, 0, 7); a.fill(); e.fillStyle = '#7a3a30'; e.beginPath(); e.arc(sx, sy, 22, 0, 7); e.fill();
   for (let i = 0; i < 6; i++) { R(a, SKY[Math.min(6, 2 + i)], sx - 24, sy + 4 + i * 5, 48, 1 + (i >> 1)); }
-  drawBuildings(a, e, far, sc * .12, 118, t, .35); R(a, '#4b2878aa', 0, 100, W, 18);
-  drawBuildings(a, e, mid, sc * .28, 128, t, .5);
+  drawBuildings(a, e, far, sc * .12, GY - 20, t, .35); R(a, '#4b2878aa', 0, GY - 38, W, 18);
+  drawBuildings(a, e, mid, sc * .28, GY - 10, t, .5);
   // elevated train (passes sometimes), rigid with mid plane
-  S.train = ((S.train + 220 * 1 / 60 * (S.mode === 'run' ? 1 : .3)) % 1700); const tx = W + 40 - S.train; if (tx > -300) { for (let i = 0; i < 3; i++) { const x = tx + i * 62; R(a, '#3a2a62', x, 108, 60, 14); R(a, '#5b45a0', x, 108, 60, 2); for (let k = 0; k < 6; k++) { R(a, '#ffe9a8', x + 4 + k * 9, 111, 6, 5); R(e, '#ffd27a', x + 4 + k * 9, 111, 6, 5); } } }
-  drawBuildings(a, e, near, sc * .5, 138, t, .6);
+  S.train = ((S.train + 220 * 1 / 60 * (S.mode === 'run' ? 1 : .3)) % 1700); const tx = W + 40 - S.train; if (tx > -300) { for (let i = 0; i < 3; i++) { const x = tx + i * 62; R(a, '#3a2a62', x, GY - 30, 60, 14); R(a, '#5b45a0', x, GY - 30, 60, 2); for (let k = 0; k < 6; k++) { R(a, '#ffe9a8', x + 4 + k * 9, GY - 27, 6, 5); R(e, '#ffd27a', x + 4 + k * 9, GY - 27, 6, 5); } } }
+  drawBuildings(a, e, near, sc * .5, GY, t, .6);
   // rooftop with gaps
   R(a, '#1c1033', 0, GY, W, H - GY); R(a, '#2f1d54', 0, GY, W, 3); R(a, '#ffffff14', 0, GY, W, 1);
   for (let x = -((sc | 0) % 16); x < W; x += 16) { R(a, '#24153f', x, GY + 6, 1, H - GY - 6); R(a, '#150a28', x + 4, GY + 20, 8, 2); }
@@ -216,7 +223,7 @@ function frame(now) { const dt = Math.max(0, Math.min(.05, (now - last) / 1000))
 // ---------- input ----------
 addEventListener('keydown', (ev) => { if (ev.code === 'Space' || ev.code === 'ArrowUp' || ev.code === 'KeyW') { ev.preventDefault(); jump(); } if (ev.code === 'ArrowDown' || ev.code === 'KeyS') { ev.preventDefault(); slide(true); } });
 const stage = document.getElementById('stage'); let ty = 0, tid = null;
-stage.addEventListener('pointerdown', (ev) => { ty = ev.clientY; tid = ev.pointerId; jump(); });
+stage.addEventListener('contextmenu', (ev) => ev.preventDefault()); stage.addEventListener('pointerdown', (ev) => { ty = ev.clientY; tid = ev.pointerId; jump(); });
 stage.addEventListener('pointermove', (ev) => { if (tid === ev.pointerId && ev.clientY - ty > 28) { slide(true); tid = null; } });
 addEventListener('pointerup', () => { tid = null; });
 document.getElementById('bj').addEventListener('pointerdown', (ev) => { ev.stopPropagation(); jump(); });
@@ -224,5 +231,5 @@ document.getElementById('bs').addEventListener('pointerdown', (ev) => { ev.stopP
 const mb = document.getElementById('mute'); mb.addEventListener('pointerdown', (ev) => { ev.stopPropagation(); Sfx.setMuted(!Sfx.muted); mb.style.opacity = Sfx.muted ? .4 : 1; });
 Sfx.unlockOnGesture();
 window.__lanehop = { S, P, jump, slide, setBot: (v) => (bot = v), start, get bot() { return bot; } };
-reset(); S.mode = 'ready'; requestAnimationFrame(frame);
+reset(); S.mode = 'ready'; if (PORTRAIT) document.getElementById('msg').style.paddingBottom = Math.round(innerHeight * .3) + 'px'; requestAnimationFrame(frame);
 </script></body></html>
