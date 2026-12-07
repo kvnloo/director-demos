@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=0" />
+    <title>MONUMENT</title>
+    <!-- Offline: Tailwind is compiled ahead of time (tailwind.config.cjs -> styles/tailwind.css) and the
+         Cinzel / Inter fonts are self-hosted (public/fonts, SIL OFL), so nothing loads from a CDN. -->
+    <style>
+      body { margin: 0; overflow: hidden; background-color: #1a1a1a; color: #f0f0f0; }
+      canvas { touch-action: none; }
+      /* Custom scrollbar for the research panel */
+      ::-webkit-scrollbar { width: 6px; }
+      ::-webkit-scrollbar-track { background: rgba(255,255,255,0.05); }
+      ::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.2); border-radius: 3px; }
+      ::-webkit-scrollbar-thumb:hover { background: rgba(255,255,255,0.3); }
+    </style>
+
+  <script type="importmap">
+{
+  "imports": {
+    "react/": "https://aistudiocdn.com/react@^19.2.0/",
+    "react": "https://aistudiocdn.com/react@^19.2.0",
+    "react-dom/": "https://aistudiocdn.com/react-dom@^19.2.0/",
+    "@react-three/fiber": "https://aistudiocdn.com/@react-three/fiber@^9.4.0",
+    "@react-three/drei": "https://aistudiocdn.com/@react-three/drei@^10.7.7",
+    "three": "https://aistudiocdn.com/three@^0.181.2",
+    "@google/genai": "https://aistudiocdn.com/@google/genai@^1.30.0"
+  }
+}
+</script>
+  <script type="module" crossorigin src="./assets/index-yPzWd849.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-CU6yvupx.css">
+</head>
+  <body>
+    <div id="root"></div>
+</body>
+</html>

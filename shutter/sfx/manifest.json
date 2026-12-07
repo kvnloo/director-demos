@@ -1,0 +1,386 @@
+{
+ "theme": "glass",
+ "format": "wav",
+ "formats": [
+  "wav"
+ ],
+ "sounds": [
+  {
+   "name": "jump_1",
+   "file": "jump_1.wav",
+   "files": [
+    "jump_1.wav"
+   ],
+   "sound": "tap/tone",
+   "dur_s": 0.164,
+   "lufs_max": -24.2,
+   "loop": false,
+   "ok": true,
+   "pitch": "D6"
+  },
+  {
+   "name": "jump_2",
+   "file": "jump_2.wav",
+   "files": [
+    "jump_2.wav"
+   ],
+   "sound": "tap/tone",
+   "dur_s": 0.169,
+   "lufs_max": -24.0,
+   "loop": false,
+   "ok": true,
+   "pitch": "D6"
+  },
+  {
+   "name": "jump_3",
+   "file": "jump_3.wav",
+   "files": [
+    "jump_3.wav"
+   ],
+   "sound": "tap/tone",
+   "dur_s": 0.17,
+   "lufs_max": -24.0,
+   "loop": false,
+   "ok": true,
+   "pitch": "D6"
+  },
+  {
+   "name": "jump_4",
+   "file": "jump_4.wav",
+   "files": [
+    "jump_4.wav"
+   ],
+   "sound": "tap/tone",
+   "dur_s": 0.171,
+   "lufs_max": -24.0,
+   "loop": false,
+   "ok": true,
+   "pitch": "D6"
+  },
+  {
+   "name": "apex_1",
+   "file": "apex_1.wav",
+   "files": [
+    "apex_1.wav"
+   ],
+   "sound": "success/done",
+   "dur_s": 0.936,
+   "lufs_max": -19.0,
+   "loop": false,
+   "ok": true,
+   "pitch": "E6"
+  },
+  {
+   "name": "apex_2",
+   "file": "apex_2.wav",
+   "files": [
+    "apex_2.wav"
+   ],
+   "sound": "success/done",
+   "dur_s": 0.94,
+   "lufs_max": -19.0,
+   "loop": false,
+   "ok": true,
+   "pitch": "E6"
+  },
+  {
+   "name": "apex_3",
+   "file": "apex_3.wav",
+   "files": [
+    "apex_3.wav"
+   ],
+   "sound": "success/done",
+   "dur_s": 0.937,
+   "lufs_max": -19.0,
+   "loop": false,
+   "ok": true,
+   "pitch": "E6"
+  },
+  {
+   "name": "apex_4",
+   "file": "apex_4.wav",
+   "files": [
+    "apex_4.wav"
+   ],
+   "sound": "success/done",
+   "dur_s": 0.941,
+   "lufs_max": -19.0,
+   "loop": false,
+   "ok": true,
+   "pitch": "E6"
+  },
+  {
+   "name": "clean_1",
+   "file": "clean_1.wav",
+   "files": [
+    "clean_1.wav"
+   ],
+   "sound": "click/trackpad",
+   "dur_s": 0.325,
+   "lufs_max": -21.3,
+   "loop": false,
+   "ok": true,
+   "member": {
+    "n": 1,
+    "of": 2,
+    "recording": "recording 1 of 2"
+   }
+  },
+  {
+   "name": "clean_2",
+   "file": "clean_2.wav",
+   "files": [
+    "clean_2.wav"
+   ],
+   "sound": "click/trackpad",
+   "dur_s": 0.135,
+   "lufs_max": -21.2,
+   "loop": false,
+   "ok": true,
+   "member": {
+    "n": 2,
+    "of": 2,
+    "recording": "recording 2 of 2"
+   }
+  },
+  {
+   "name": "clean_3",
+   "file": "clean_3.wav",
+   "files": [
+    "clean_3.wav"
+   ],
+   "sound": "click/trackpad",
+   "dur_s": 0.327,
+   "lufs_max": -21.2,
+   "loop": false,
+   "ok": true,
+   "member": {
+    "n": 1,
+    "of": 2,
+    "recording": "recording 1 of 2"
+   }
+  },
+  {
+   "name": "clean_4",
+   "file": "clean_4.wav",
+   "files": [
+    "clean_4.wav"
+   ],
+   "sound": "click/trackpad",
+   "dur_s": 0.136,
+   "lufs_max": -21.1,
+   "loop": false,
+   "ok": true,
+   "member": {
+    "n": 2,
+    "of": 2,
+    "recording": "recording 2 of 2"
+   }
+  },
+  {
+   "name": "good_1",
+   "file": "good_1.wav",
+   "files": [
+    "good_1.wav"
+   ],
+   "sound": "tap/fingertip",
+   "dur_s": 0.71,
+   "lufs_max": -24.0,
+   "loop": false,
+   "ok": true,
+   "member": {
+    "n": 2,
+    "of": 4,
+    "recording": "recording 2 of 4"
+   }
+  },
+  {
+   "name": "good_2",
+   "file": "good_2.wav",
+   "files": [
+    "good_2.wav"
+   ],
+   "sound": "tap/fingertip",
+   "dur_s": 0.429,
+   "lufs_max": -24.0,
+   "loop": false,
+   "ok": true,
+   "member": {
+    "n": 1,
+    "of": 4,
+    "recording": "recording 1 of 4"
+   }
+  },
+  {
+   "name": "feint_reveal_1",
+   "file": "feint_reveal_1.wav",
+   "files": [
+    "feint_reveal_1.wav"
+   ],
+   "sound": "delete/drop",
+   "dur_s": 0.416,
+   "lufs_max": -19.0,
+   "loop": false,
+   "ok": true,
+   "pitch": "A5"
+  },
+  {
+   "name": "feint_reveal_2",
+   "file": "feint_reveal_2.wav",
+   "files": [
+    "feint_reveal_2.wav"
+   ],
+   "sound": "delete/drop",
+   "dur_s": 0.417,
+   "lufs_max": -19.0,
+   "loop": false,
+   "ok": true,
+   "pitch": "A5"
+  },
+  {
+   "name": "stopped_1",
+   "file": "stopped_1.wav",
+   "files": [
+    "stopped_1.wav"
+   ],
+   "sound": "success/shutter",
+   "dur_s": 0.471,
+   "lufs_max": -17.0,
+   "loop": false,
+   "ok": true
+  },
+  {
+   "name": "stopped_2",
+   "file": "stopped_2.wav",
+   "files": [
+    "stopped_2.wav"
+   ],
+   "sound": "success/shutter",
+   "dur_s": 0.471,
+   "lufs_max": -17.0,
+   "loop": false,
+   "ok": true
+  },
+  {
+   "name": "miss_1",
+   "file": "miss_1.wav",
+   "files": [
+    "miss_1.wav"
+   ],
+   "sound": "knock/hollow",
+   "dur_s": 0.494,
+   "lufs_max": -23.0,
+   "loop": false,
+   "ok": true,
+   "pitch": "D4",
+   "member": {
+    "n": 1,
+    "of": 1,
+    "recording": "recording 1 of 1"
+   }
+  },
+  {
+   "name": "miss_2",
+   "file": "miss_2.wav",
+   "files": [
+    "miss_2.wav"
+   ],
+   "sound": "knock/hollow",
+   "dur_s": 0.493,
+   "lufs_max": -23.0,
+   "loop": false,
+   "ok": true,
+   "pitch": "D4",
+   "member": {
+    "n": 1,
+    "of": 1,
+    "recording": "recording 1 of 1"
+   }
+  },
+  {
+   "name": "crash_1",
+   "file": "crash_1.wav",
+   "files": [
+    "crash_1.wav"
+   ],
+   "sound": "car_trunk/slam",
+   "dur_s": 0.677,
+   "lufs_max": -15.2,
+   "loop": false,
+   "ok": true,
+   "member": {
+    "n": 1,
+    "of": 2,
+    "recording": "recording 1 of 2"
+   }
+  },
+  {
+   "name": "crash_2",
+   "file": "crash_2.wav",
+   "files": [
+    "crash_2.wav"
+   ],
+   "sound": "car_trunk/slam",
+   "dur_s": 0.711,
+   "lufs_max": -15.2,
+   "loop": false,
+   "ok": true,
+   "member": {
+    "n": 2,
+    "of": 2,
+    "recording": "recording 2 of 2"
+   }
+  },
+  {
+   "name": "drop_impact",
+   "file": "drop_impact.wav",
+   "files": [
+    "drop_impact.wav"
+   ],
+   "sound": "boom/heavy",
+   "dur_s": 3.066,
+   "lufs_max": -13.0,
+   "loop": false,
+   "ok": true,
+   "member": {
+    "n": 2,
+    "of": 3,
+    "recording": "recording 2 of 3"
+   }
+  },
+  {
+   "name": "ui_tap_1",
+   "file": "ui_tap_1.wav",
+   "files": [
+    "ui_tap_1.wav"
+   ],
+   "sound": "keyboard/mechanical",
+   "dur_s": 0.39,
+   "lufs_max": -24.0,
+   "loop": false,
+   "ok": true,
+   "member": {
+    "n": 2,
+    "of": 2,
+    "recording": "recording 2 of 2"
+   }
+  },
+  {
+   "name": "ui_tap_2",
+   "file": "ui_tap_2.wav",
+   "files": [
+    "ui_tap_2.wav"
+   ],
+   "sound": "keyboard/mechanical",
+   "dur_s": 0.401,
+   "lufs_max": -24.0,
+   "loop": false,
+   "ok": true,
+   "member": {
+    "n": 1,
+    "of": 2,
+    "recording": "recording 1 of 2"
+   }
+  }
+ ]
+}
