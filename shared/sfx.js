@@ -116,8 +116,15 @@
   }
   function stopLoop(name) { if (loops[name]) { loops[name].src.stop(); delete loops[name]; } }
   function setMuted(m) { muted = m; if (master) master.gain.value = m ? 0 : vol; }
-  function unlockOnGesture() { const f = () => { ensure(); }; ['pointerdown', 'keydown', 'touchstart'].forEach((e) => addEventListener(e, f, { once: true, passive: true })); }
+  // Mobile browsers only count pointerup/touchend/click (not pointerdown/touchstart) as an audio-activation gesture,
+  // so keep listening on all of them until the context is actually running, then also resume after tab-hide.
+  function unlockOnGesture() {
+    const evs = ['pointerup', 'touchend', 'click', 'keydown'];
+    const f = () => { const c = ensure(); if (c) { try { const b = c.createBuffer(1, 1, 22050), s = c.createBufferSource(); s.buffer = b; s.connect(c.destination); s.start(0); } catch (e) { } if (c.state === 'running') evs.forEach((e) => removeEventListener(e, f, true)); } };
+    evs.forEach((e) => addEventListener(e, f, { capture: true, passive: true }));
+    document.addEventListener('visibilitychange', () => { if (!document.hidden && ctx && ctx.state !== 'running') ctx.resume(); });
+  }
 
-  root.Sfx = { SR, names: Object.keys(R).concat(Object.keys(L)), render, wav, play, loop, stopLoop, setMuted, ensure, unlockOnGesture, get muted() { return muted; } };
+  root.Sfx = { SR, names: Object.keys(R).concat(Object.keys(L)), render, wav, play, loop, stopLoop, setMuted, ensure, unlockOnGesture, get muted() { return muted; }, get state() { return ctx ? ctx.state : 'none'; } };
   if (typeof module !== 'undefined') module.exports = root.Sfx;
 })(typeof window !== 'undefined' ? window : globalThis);

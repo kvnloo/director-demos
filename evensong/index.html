@@ -61,6 +61,7 @@ canvas#gl{position:fixed;inset:0;width:100%;height:100%;display:block}
 <script type="importmap">{"imports":{"three":"../vendor/three.module.min.js"}}</script>
 <script type="module">
 import * as THREE from 'three';
+Sfx.unlockOnGesture();
 const Q = new URLSearchParams(location.search); const FIXED = Q.has('fixed'); const LOW = Q.has('low');
 const V = THREE.Vector3; const clamp = (x, a, b) => Math.min(b, Math.max(a, x)); const lerp = (a, b, t) => a + (b - a) * t;
 const ease = (t) => t * t * (3 - 2 * t); const TAU = Math.PI * 2;
